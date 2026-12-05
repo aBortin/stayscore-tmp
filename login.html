@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StayScore — управляйте репутацией</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%23c026d3'/><text x='50' y='50' dominant-baseline='central' text-anchor='middle' font-size='60' font-family='Arial' font-weight='bold' fill='white'>S</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; margin: 0; padding: 0; background: var(--bg); min-height: 100vh; display: flex; flex-direction: column; transition: background 0.3s; }
+
+  .header { display: flex; justify-content: space-between; align-items: center; padding: 20px 36px; background: var(--bg); position: relative; z-index: 100; flex-wrap: wrap; gap: 16px; }
+  .header-left { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+  .logo-small { font-size: 26px; font-weight: 800; color: var(--text); text-decoration: none; letter-spacing: -0.5px; }
+  .logo-small i { color: var(--accent); font-style: normal; }
+
+  .nav-links { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
+  .nav-links a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 15px; transition: color 0.2s; }
+  .nav-links a:hover { color: var(--accent); }
+
+  .support-menu { position: relative; }
+  .support-btn { color: var(--text); background: none; border: none; font-weight: 600; font-size: 15px; cursor: pointer; padding: 0; font-family: inherit; }
+  .support-btn:hover { color: var(--accent); }
+
+  .support-dropdown { display: none; position: absolute; top: 100%; left: 0; padding-top: 12px; z-index: 20; }
+  .support-dropdown-inner { background: var(--surface); border: 1px solid var(--line2); border-radius: 16px; padding: 8px; display: flex; flex-direction: column; gap: 4px; min-width: 230px; box-shadow: 0 10px 40px rgba(0,0,0,0.15); }
+  .support-menu:hover .support-dropdown, .support-menu:focus-within .support-dropdown { display: block; }
+  .support-dropdown a { color: var(--text); text-decoration: none; padding: 10px 14px; border-radius: 10px; font-size: 14px; font-weight: 500; transition: all 0.2s; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  .support-dropdown a:hover { background: var(--surface2); color: var(--accent); }
+
+  .main-content { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 16px 56px; text-align: center; width: 100%; max-width: 800px; margin: 0 auto; }
+
+  .hero-logo { font-size: 96px; font-weight: 800; letter-spacing: -4px; color: var(--text); margin-bottom: 14px; display: flex; align-items: center; justify-content: center; gap: 12px; line-height: 1; transition: color 0.3s; }
+  .hero-logo i { color: var(--accent); font-style: normal; }
+  .hero-title { font-size: 32px; font-weight: 700; color: var(--text); margin-bottom: 36px; letter-spacing: -0.8px; transition: color 0.3s; }
+
+  .auth-box { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 16px; }
+  .auth-field { width: 100%; padding: 16px 18px; background: var(--surface); border: 1px solid var(--line2); border-radius: 12px; color: var(--text); font-size: 16px; transition: all 0.2s; }
+  .auth-field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(20, 184, 166, 0.1); }
+  .auth-field::placeholder { color: var(--muted); }
+
+  .checkbox-row { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 15px; cursor: pointer; justify-content: center; }
+  .checkbox-row input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+
+  .auth-btn { width: 100%; padding: 16px; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; font-size: 17px; border: none; cursor: pointer; margin-top: 8px; transition: all 0.2s; }
+  .auth-btn:hover { filter: brightness(0.95); }
+  .auth-btn:disabled { opacity: 0.7; cursor: wait; }
+
+  .auth-err { color: var(--danger); font-size: 14px; text-align: center; min-height: 20px; margin: 0; font-weight: 500; }
+
+  .switch-mode { text-align: center; margin-top: 24px; font-size: 15px; color: var(--muted); }
+  .switch-mode a { color: var(--accent); text-decoration: none; font-weight: 700; cursor: pointer; }
+  .switch-mode a:hover { text-decoration: underline; }
+
+  @media (max-width: 768px) {
+    .header { padding: 16px 18px; }
+    .hero-logo { font-size: 56px; letter-spacing: -2px; }
+    .hero-title { font-size: 22px; margin-bottom: 24px; }
+    .auth-field { padding: 14px 16px; }
+    .auth-btn { padding: 15px; font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <a href="/" class="logo-small">Stay<i>Score</i></a>
+    <div class="nav-links">
+      <a href="/tariffs">Тарифы</a>
+      <div class="support-menu">
+        <button class="support-btn" type="button">Контакты</button>
+        <div class="support-dropdown">
+          <div class="support-dropdown-inner">
+            <a href="https://t.me/aBomomba" target="_blank">✈️ Telegram</a>
+            <a href="tel:+79219184582">📱 Max (+7 921 918-45-82)</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="main-content">
+  <div class="hero-logo">Stay<i>Score</i></div>
+  <div class="hero-title">Управляйте репутацией в одной системе</div>
+
+  <div class="auth-box">
+    <div id="formContainer" style="display:flex; flex-direction:column; gap:16px;">
+      <input type="text" id="username" class="auth-field" placeholder="Логин">
+      <input type="password" id="password" class="auth-field" placeholder="Пароль">
+      <label class="checkbox-row">
+        <input type="checkbox" id="remember" checked>
+        Запомнить меня
+      </label>
+      <div class="auth-err" id="err"></div>
+      <button class="auth-btn" id="submitBtn" onclick="submitAuth()">Войти</button>
+    </div>
+    <div class="switch-mode" id="switchText">
+      Нет аккаунта? <a onclick="switchTab('register')">Зарегистрироваться</a>
+    </div>
+  </div>
+</div>
+
+<div class="palette-wrapper">
+    <div id="paletteMenu" class="palette-menu">
+        <div class="color-dot dot-dark" data-title="Тёмная" onclick="setTheme('')"></div>
+        <div class="color-dot dot-light" data-title="Светлая" onclick="setTheme('light-theme')"></div>
+        <div class="color-dot dot-midnight" data-title="Полночная" onclick="setTheme('midnight-theme')"></div>
+        <div class="color-dot dot-ocean" data-title="Океан" onclick="setTheme('ocean-theme')"></div>
+        <div class="color-dot dot-forest" data-title="Лесная" onclick="setTheme('forest-theme')"></div>
+    </div>
+    <button class="palette-trigger" onclick="document.getElementById('paletteMenu').classList.toggle('open')">🎨</button>
+</div>
+
+<script>
+  function setTheme(themeName) { document.body.className = themeName; localStorage.setItem('theme', themeName); document.getElementById('paletteMenu').classList.remove('open'); }
+  function applyTheme() { document.body.className = localStorage.getItem('theme') || ''; }
+  applyTheme();
+
+  let mode = 'login';
+  const btn = document.getElementById('submitBtn');
+  const err = document.getElementById('err');
+  const switchText = document.getElementById('switchText');
+
+  function switchTab(newMode) {
+    mode = newMode;
+    if (mode === 'register') {
+      btn.textContent = 'Зарегистрироваться';
+      switchText.innerHTML = 'Уже есть аккаунт? <a onclick="switchTab(\'login\')">Войти</a>';
+    } else {
+      btn.textContent = 'Войти';
+      switchText.innerHTML = 'Нет аккаунта? <a onclick="switchTab(\'register\')">Зарегистрироваться</a>';
+    }
+    err.textContent = '';
+  }
+
+  async function submitAuth() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    const remember = document.getElementById('remember').checked;
+    if (!username || !password) { err.textContent = 'Заполните все поля'; return; }
+
+    btn.disabled = true; err.textContent = '';
+    try {
+      const resp = await fetch(mode === 'login' ? '/api/login' : '/api/register', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username, password, remember})
+      });
+      const j = await resp.json();
+      if (j.ok) window.location.href = '/'; else err.textContent = j.error;
+    } catch(e) { err.textContent = 'Ошибка сети'; }
+    finally { btn.disabled = false; }
+  }
+
+  document.getElementById('formContainer').addEventListener('keydown', e => {
+    if (e.key === 'Enter') submitAuth();
+  });
+</script>
+</body>
+</html>

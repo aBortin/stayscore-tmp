@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Админка — StayScore</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%23c026d3'/><text x='50' y='50' dominant-baseline='central' text-anchor='middle' font-size='60' font-family='Arial' font-weight='bold' fill='white'>S</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  .admin-table { width: 100%; border-collapse: collapse; min-width: 620px; }
+  @media (max-width: 768px) {
+    .app { flex-direction: column; }
+    .side { width: 100% !important; height: auto !important; position: static !important; flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 12px; }
+    .side .plan { display: none; }
+    .main { padding: 14px !important; width: 100% !important; }
+    .top { flex-wrap: wrap; gap: 10px; }
+    .top h1 { margin-left: 0 !important; font-size: 24px; }
+    .stats { grid-template-columns: 1fr !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo">Stay<i>Score</i></div>
+    <a class="nav" href="/">Отзывы</a>
+    <a class="nav" href="/changelog">История версий</a>
+    <a class="nav" href="/links">Мои ссылки</a>
+    <a class="nav" href="/tariffs">Тариф</a>
+    <span class="nav on">Админка</span>
+    <div class="plan" aria-label="Тариф">
+      <small>Тариф</small>
+      <strong>Администратор</strong>
+      <div class="bar" style="width: 100%; background: var(--accent);"></div>
+    </div>
+    <button class="nav" onclick="logout()">Выйти</button>
+  </aside>
+
+  <section class="main">
+    <div class="top">
+      <a href="/" class="btn" style="text-decoration:none; border:none; background:transparent; padding-left:0; font-size:15px;">← Вернуться к отзывам</a>
+      <h1 style="margin-left: 20px;">Панель управления</h1>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b id="totalUsers">0</b><span>Всего пользователей</span></div>
+      <div class="stat"><b id="paidUsers" style="color: #4ade80;">0</b><span>Платных</span></div>
+      <div class="stat"><b id="freeUsers" style="color: #f87171;">0</b><span>Бесплатных</span></div>
+    </div>
+
+    <div class="card" style="overflow-x: auto; -webkit-overflow-scrolling: touch;">
+      <h2 style="margin-bottom: 20px; font-size: 22px; font-weight: 800; font-family: var(--font-head);">Пользователи</h2>
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Логин</th>
+            <th>Тариф</th>
+            <th>Статус</th>
+            <th>Права</th>
+            <th>Действие</th>
+          </tr>
+        </thead>
+        <tbody id="usersTable">
+          <tr><td colspan="6" class="empty">Загрузка...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div class="palette-wrapper">
+    <div id="paletteMenu" class="palette-menu">
+        <div class="color-dot dot-dark" data-title="Тёмная" onclick="setTheme('')"></div>
+        <div class="color-dot dot-light" data-title="Светлая" onclick="setTheme('light-theme')"></div>
+        <div class="color-dot dot-midnight" data-title="Полночная" onclick="setTheme('midnight-theme')"></div>
+        <div class="color-dot dot-ocean" data-title="Океан" onclick="setTheme('ocean-theme')"></div>
+        <div class="color-dot dot-forest" data-title="Лесная" onclick="setTheme('forest-theme')"></div>
+    </div>
+    <button class="palette-trigger" onclick="document.getElementById('paletteMenu').classList.toggle('open')">🎨</button>
+</div>
+
+<script>
+  let currentUserId = null;
+  function setTheme(themeName) { document.body.className = themeName; localStorage.setItem('theme', themeName); document.getElementById('paletteMenu').classList.remove('open'); }
+  function applyTheme() { document.body.className = localStorage.getItem('theme') || ''; }
+  applyTheme();
+
+  function logout() { fetch('/api/logout', {method: 'POST'}).then(() => { window.location.href = '/login'; }); }
+
+  async function initAdmin() {
+    try {
+      const resp = await fetch('/api/me');
+      const j = await resp.json();
+      if (j.ok) currentUserId = j.id;
+    } catch(e) {}
+    loadUsers();
+  }
+
+  async function loadUsers() {
+    try {
+      const resp = await fetch('/api/admin/users');
+      const users = await resp.json();
+      const tbody = document.getElementById('usersTable');
+      let paidCount = 0, freeCount = 0;
+
+      if (!users.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">Нет пользователей</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = users.map(u => {
+        let statusBadge = '<span class="badge free">Не оплачен</span>';
+        if (u.is_paid == 1) { statusBadge = '<span class="badge paid">Оплачен</span>'; paidCount++; }
+        else { freeCount++; }
+
+        const adminBadge = u.is_admin ? '<span class="badge admin">Админ 👑</span>' : '<span class="badge">Юзер</span>';
+
+        const banBtn = u.is_paid == 1
+          ? `<button class="btn sm dng" onclick="toggleField(${u.id}, 'is_paid', 0)" style="white-space:nowrap;">Забанить</button>`
+          : `<button class="btn sm" onclick="toggleField(${u.id}, 'is_paid', 1)" style="white-space:nowrap;">Разбанить</button>`;
+
+        const isSelf = (u.id === currentUserId);
+        let adminBtn = '';
+        if (u.is_admin == 1 && !isSelf) {
+          adminBtn = `<button class="btn sm dng" onclick="toggleField(${u.id}, 'is_admin', 0)" style="margin-left:8px; white-space:nowrap;">Снять админку</button>`;
+        } else if (!u.is_admin) {
+          adminBtn = `<button class="btn sm pri" onclick="toggleField(${u.id}, 'is_admin', 1)" style="margin-left:8px; white-space:nowrap;">Выдать админку</button>`;
+        }
+
+        const planSelect = `
+          <select onchange="changePlan(${u.id}, this.value)" class="field" style="min-height: 36px; padding: 4px 8px; font-size: 14px; width: 110px;">
+            <option value="none" ${u.plan === 'none' ? 'selected' : ''}>Нет</option>
+            <option value="start" ${u.plan === 'start' ? 'selected' : ''}>Старт</option>
+            <option value="trial" ${u.plan === 'trial' ? 'selected' : ''}>Триал</option>
+            <option value="max" ${u.plan === 'max' ? 'selected' : ''}>Макс</option>
+            <option value="admin" ${u.plan === 'admin' ? 'selected' : ''}>Админ</option>
+          </select>
+        `;
+
+        return `<tr>
+          <td>${u.id}</td>
+          <td><strong>${u.username}</strong></td>
+          <td>${planSelect}</td>
+          <td>${statusBadge}</td>
+          <td>${adminBadge}</td>
+          <td style="white-space: nowrap;">${banBtn} ${adminBtn}</td>
+        </tr>`;
+      }).join('');
+
+      document.getElementById('totalUsers').textContent = users.length;
+      document.getElementById('paidUsers').textContent = paidCount;
+      document.getElementById('freeUsers').textContent = freeCount;
+
+    } catch(e) {
+      document.getElementById('usersTable').innerHTML = '<tr><td colspan="6" class="empty" style="color:var(--danger)">Ошибка загрузки</td></tr>';
+    }
+  }
+
+  async function toggleField(userId, field, value) {
+    if (!confirm(`Изменить ${field} на ${value ? 'ВКЛ' : 'ВЫКЛ'}?`)) return;
+    try {
+      await fetch('/api/admin/toggle', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({user_id: userId, field: field, value: value})
+      });
+      loadUsers();
+    } catch(e) { alert('Ошибка сети'); }
+  }
+
+  async function changePlan(userId, plan) {
+    try {
+      await fetch('/api/admin/change_plan', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({user_id: userId, plan: plan})
+      });
+      loadUsers();
+    } catch(e) { alert('Ошибка сети'); }
+  }
+
+  window.onload = initAdmin;
+</script>
+</body>
+</html>

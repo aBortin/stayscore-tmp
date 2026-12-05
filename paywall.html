@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Оплата — StayScore</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%23c026d3'/><text x='50' y='50' dominant-baseline='central' text-anchor='middle' font-size='60' font-family='Arial' font-weight='bold' fill='white'>S</text></svg>">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  .auth-wrapper { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 16px; }
+  .auth-card { background: var(--surface); border: 1px solid var(--line2); border-radius: 24px; padding: 32px; width: 100%; max-width: 480px; box-shadow: 0 10px 40px rgba(0,0,0,0.2); text-align: center; }
+  .price { font-size: 44px; font-weight: 800; margin: 18px 0; color: var(--text); }
+  .price span { font-size: 17px; font-weight: 400; color: var(--muted); }
+  .auth-btn { width: 100%; padding: 16px; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; font-size: 17px; border: none; cursor: pointer; margin-top: 16px; transition: filter 0.2s; }
+  .auth-btn:hover { filter: brightness(0.9); }
+  .auth-btn:disabled { opacity: 0.7; cursor: wait; }
+  .features { list-style: none; text-align: left; margin: 20px 0; padding: 0; color: var(--soft); }
+  .features li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .features li::before { content: '✓'; color: var(--accent); margin-right: 10px; font-weight: bold; }
+
+  .promo-box { display: flex; gap: 10px; margin-top: 20px; }
+  .promo-box input { flex: 1; min-width: 0; padding: 14px; border-radius: 12px; border: 1px solid var(--line2); background: var(--surface2); color: var(--text); font-size: 15px; text-transform: uppercase; }
+  .promo-box button { padding: 0 18px; border-radius: 12px; border: 1px solid var(--line2); background: var(--surface2); color: var(--text); cursor: pointer; font-weight: 600; transition: all 0.2s; white-space: nowrap; }
+  .promo-box button:hover { border-color: var(--accent); color: var(--accent); }
+  .promo-err { color: var(--danger); font-size: 13px; margin-top: 8px; min-height: 18px; text-align: left; }
+
+  @media (max-width: 480px) {
+    .auth-card { padding: 22px 16px; border-radius: 18px; }
+    .price { font-size: 36px; }
+    .promo-box { flex-direction: column; }
+    .promo-box button { padding: 12px 16px; }
+  }
+</style>
+</head>
+<body>
+  <div class="auth-wrapper">
+    <div class="auth-card">
+      <h1 style="font-size: 26px; margin-bottom: 10px;">Добро пожаловать!</h1>
+      <p style="color: var(--muted);">Для доступа к StayScore необходимо активировать тариф.</p>
+
+      <div class="price">500 <span>₽ / мес</span></div>
+
+      <ul class="features">
+        <li>1 объект размещения</li>
+        <li>Обновление данных раз в день</li>
+        <li>Все 5 площадок</li>
+        <li>Экспорт в Excel и CSV</li>
+      </ul>
+
+      <button class="auth-btn" id="payBtn" onclick="pay()">Оплатить демо-режимом</button>
+
+      <div style="margin: 22px 0; border-top: 1px solid var(--line); position: relative;">
+        <span style="position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: var(--surface); padding: 0 10px; color: var(--muted); font-size: 12px; white-space: nowrap;">ИЛИ ПРОМОКОД</span>
+      </div>
+
+      <div class="promo-box">
+        <input type="text" id="promoCode" placeholder="Введите код...">
+        <button onclick="applyPromo()">Применить</button>
+      </div>
+      <div class="promo-err" id="promoErr"></div>
+
+      <p style="font-size: 12px; color: var(--muted); margin-top: 14px;">* В демо-режиме реальные деньги не списываются.</p>
+    </div>
+  </div>
+
+<script>
+  async function pay() {
+    const btn = document.getElementById('payBtn');
+    btn.disabled = true;
+    btn.textContent = 'Обработка...';
+
+    try {
+      const resp = await fetch('/api/pay', {method: 'POST'});
+      const j = await resp.json();
+      if (j.ok) window.location.replace('/');
+      else if (j.relogin) window.location.replace('/login');
+      else alert(j.error || 'Ошибка оплаты');
+    } catch(e) {
+      alert('Ошибка сети');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Оплатить демо-режимом';
+    }
+  }
+
+  async function applyPromo() {
+    const code = document.getElementById('promoCode').value.trim();
+    const err = document.getElementById('promoErr');
+    err.textContent = '';
+
+    if (!code) { err.textContent = 'Введите промокод'; return; }
+
+    try {
+      const resp = await fetch('/api/apply_promo', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({code})
+      });
+      const j = await resp.json();
+      if (j.ok) {
+        window.location.replace('/');
+      } else if (j.relogin) {
+        err.textContent = 'Сессия устарела — перенаправляю на вход…';
+        setTimeout(() => window.location.replace('/login'), 1200);
+      } else {
+        err.textContent = j.error || 'Не удалось применить промокод';
+      }
+    } catch(e) {
+      err.textContent = 'Ошибка сети';
+    }
+  }
+</script>
+</body>
+</html>

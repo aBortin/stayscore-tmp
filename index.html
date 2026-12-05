@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StayScore — мониторинг отзывов</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%23c026d3'/><text x='50' y='50' dominant-baseline='central' text-anchor='middle' font-size='60' font-family='Arial' font-weight='bold' fill='white'>S</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  .stats-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; box-shadow: none; }
+  @media (max-width: 900px) {
+    .stats-grid-3 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 768px) {
+    .app { flex-direction: column; }
+    .side { width: 100% !important; height: auto !important; position: static !important; flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 12px; }
+    .side .plan { display: none; }
+    .main { padding: 14px !important; width: 100% !important; }
+    .top { flex-wrap: wrap; gap: 10px; }
+    .top h1 { font-size: 24px; width: 100%; }
+    .top .btn { flex: 1 1 140px; }
+    .filters { grid-template-columns: 1fr !important; gap: 16px; }
+    .acts { flex-wrap: wrap; gap: 8px; }
+    .acts .btn { flex: 1 1 150px; }
+    .acts .sp { display: none; }
+    .stats { grid-template-columns: 1fr !important; }
+    #aiChatBox { width: calc(100vw - 24px) !important; right: 12px !important; left: 12px !important; bottom: 76px !important; max-height: 75vh; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo">Stay<i>Score</i></div>
+    <span class="nav on">Отзывы</span>
+    <a class="nav" href="/changelog">История версий</a>
+    <a class="nav" href="/links">Мои ссылки</a>
+    <a class="nav" href="/tariffs">Тариф</a>
+    <a class="nav" href="/admin" id="adminLink" style="display:none;">Админка</a>
+    <div class="plan" aria-label="Тариф">
+      <small>Тариф</small>
+      <strong>Старт</strong>
+      <div class="bar" style="width: 30%; background: var(--accent);"></div>
+      <small>1 отель</small>
+    </div>
+    <button class="nav" onclick="logout()">Выйти</button>
+  </aside>
+
+  <section class="main">
+    <div class="top">
+      <h1>Отзывы</h1>
+      <button class="btn" onclick="exportExcel()">Экспорт в Excel</button>
+      <button class="btn" onclick="exportCSV()">Экспорт в Google Sheets</button>
+    </div>
+
+    <div class="panel filters">
+      <div>
+        <label class="lbl" for="search">Отель</label>
+        <input class="field" id="search" placeholder="Найти отель…" oninput="renderList()" autocomplete="off">
+        <div id="hotelList" role="listbox"></div>
+        <div class="listtools">
+          <span>
+            <button class="linkbtn" onclick="selectAll(true)">выбрать все</button>
+            <button class="linkbtn" onclick="selectAll(false)">сбросить</button>
+          </span>
+          <a href="/links" class="btn sm">+ Добавить ссылку</a>
+        </div>
+      </div>
+      <div>
+        <span class="lbl">Период</span>
+        <label class="sub" for="dfrom">С</label>
+        <input class="field" id="dfrom" type="date">
+        <label class="sub" for="dto" style="margin-top:12px">По</label>
+        <input class="field" id="dto" type="date">
+      </div>
+      <div>
+        <span class="lbl">Качество</span>
+        <div class="chips" id="quality"></div>
+      </div>
+      <div>
+        <span class="lbl">Площадки</span>
+        <div class="chips" id="platforms"></div>
+      </div>
+    </div>
+
+    <div class="acts">
+      <button id="startBtn" class="btn pri" onclick="startParse(false)">Собрать отзывы</button>
+      <button id="updateBtn" class="btn dng" onclick="updateDb()">Обновить БД за период</button>
+      <button id="showBtn" class="btn" onclick="window.location.href='/base'">Показать всю базу</button>
+
+      <button id="autoUpdateBtn" class="btn" onclick="openAutoUpdate()">Автообновление</button>
+      <button id="newReviewsBtn" class="btn" style="display:none" onclick="showNewReviews()">Новые отзывы</button>
+
+      <button id="statsBtn" class="btn" onclick="openStats()" style="background: var(--surface2); border-color: var(--line2);">Аналитика</button>
+
+      <span class="sp"></span>
+      <span class="meta" id="lastUpdate"></span>
+    </div>
+
+    <div id="idle"><div class="empty">Загрузка…</div></div>
+    <div id="working" style="display:none">
+      <div class="spinner"></div>
+      <div class="wtitle" id="wHotel">—</div>
+      <div class="pbar"><div id="pFill"></div></div>
+      <div id="log" aria-live="polite"></div>
+    </div>
+    <div id="results" style="display:none">
+      <div id="dbInfo"></div>
+      <div class="stats" style="margin-top:24px">
+        <div class="stat"><b id="sCount">0</b><span>показано</span></div>
+        <div class="stat"><b id="sAvg">0.0</b><span>средний рейтинг (из 5)</span></div>
+        <div class="stat"><b id="sNeg">0</b><span>плохих отзывов</span></div>
+      </div>
+      <div class="meta" id="filterNote" style="margin-top:16px"></div>
+      <div id="cards" style="margin-top:24px"></div>
+    </div>
+  </section>
+</div>
+
+<div class="overlay" id="autoUpdateOverlay" onclick="if(event.target===this)closeAutoUpdate()">
+  <div class="dialog" style="max-width: 95vw; width: 520px; text-align: left;">
+    <h2 style="margin-bottom: 12px; text-align: center;">Настройки автообновления</h2>
+    <p class="hint" style="text-align: center; margin-bottom: 20px;">Выберите, какие отели и площадки сервер должен собирать автоматически.</p>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+      <label style="margin: 0;">Отели</label>
+      <div>
+        <button class="linkbtn" style="font-size: 12px; padding: 0;" onclick="selectAllAutoHotels(true)">выбрать все</button>
+        <button class="linkbtn" style="font-size: 12px; padding: 0;" onclick="selectAllAutoHotels(false)">сбросить</button>
+      </div>
+    </div>
+    <div id="autoUpdateHotelList" style="max-height: 140px; overflow-y: auto; border: 1px solid var(--line2); border-radius: 12px; padding: 10px; margin-bottom: 20px; background: var(--surface2); display: flex; flex-direction: column; gap: 8px;"></div>
+
+    <label>Площадки</label>
+    <div class="chips" id="autoUpdatePlatforms" style="margin-bottom: 20px; gap: 6px; flex-wrap: wrap;"></div>
+
+    <label>Расписание</label>
+    <select class="field" id="autoUpdateInterval" style="margin-bottom: 24px; font-size: 15px; padding: 12px; width: 100%;">
+      <option value="none">Выключено</option>
+      <option value="daily">Раз в день (06:00 утра)</option>
+    </select>
+
+    <div class="btns" style="justify-content: center;">
+      <button class="btn" onclick="closeAutoUpdate()">Отмена</button>
+      <button class="btn pri" onclick="saveAutoUpdate()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="statsOverlay" onclick="if(event.target===this)closeStats()">
+  <div class="dialog" style="max-width: 1100px; width: 95%; max-height: 92vh; overflow-y: auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap: wrap; gap: 10px;">
+      <h2 style="margin: 0;">Аналитика и сбор данных</h2>
+      <button class="btn" onclick="closeStats()">Закрыть</button>
+    </div>
+
+    <div class="panel stats-grid-3" style="margin-bottom: 20px; padding: 16px;">
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <label class="lbl" style="margin:0;">Отель</label>
+          <div>
+            <button class="linkbtn" style="font-size:12px; padding:0;" onclick="selectAllStatHotels(true)">все</button>
+            <button class="linkbtn" style="font-size:12px; padding:0;" onclick="selectAllStatHotels(false)">сброс</button>
+          </div>
+        </div>
+        <div id="statHotelList" style="max-height:140px; overflow-y:auto; border:1px solid var(--line2); border-radius:12px; padding:10px; background:var(--surface2); display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+      <div>
+        <label class="lbl">Период</label>
+        <div style="display:flex; flex-direction: column; gap:10px;">
+          <input class="field" id="statDfrom" type="date">
+          <input class="field" id="statDto" type="date">
+        </div>
+      </div>
+      <div>
+        <label class="lbl">Площадки</label>
+        <div class="chips" id="statPlatforms" style="gap: 6px; flex-wrap: wrap;"></div>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:12px; margin-bottom:20px; flex-wrap: wrap;">
+      <button class="btn pri" onclick="startStatsParse()">Спарсить и показать</button>
+      <button class="btn" onclick="fetchStatsData()">Показать из базы</button>
+      <select class="field" id="chartMetric" onchange="updateChart()" style="width:auto; min-height:44px; padding: 8px 14px;">
+        <option value="count">Количество отзывов</option>
+        <option value="avg_rating">Средний балл</option>
+      </select>
+      <select class="field" id="chartType" onchange="updateChart()" style="width:auto; min-height:44px; padding: 8px 14px;">
+        <option value="line">Линия</option>
+        <option value="bar">Столбцы</option>
+      </select>
+    </div>
+
+    <div style="background: var(--surface2); padding:16px; border-radius:16px; margin-bottom: 20px; overflow-x: auto;">
+      <canvas id="myChart" height="110"></canvas>
+    </div>
+
+    <div id="statsTableContainer" style="max-height: 350px; overflow: auto;"></div>
+  </div>
+</div>
+
+<button id="aiChatBtn" onclick="toggleAiChat()">🤖</button>
+<div id="aiChatBox">
+    <div style="padding:16px 20px; border-bottom:1px solid var(--line); font-weight:800; font-size: 17px; display:flex; justify-content:space-between; align-items:center;">
+        <span>🤖 ИИ-Аналитик</span>
+        <button onclick="toggleAiChat()" style="background:none; border:none; color:var(--muted); cursor:pointer; font-size:24px;">×</button>
+    </div>
+    <div id="aiChatHistory" style="flex:1; overflow-y:auto; padding:16px 20px; display:flex; flex-direction:column; gap:14px; font-size:15px;">
+        <div style="background:var(--surface2); padding:14px; border-radius:12px; align-self:flex-start; line-height: 1.6;">
+            Привет! Я ИИ-помощник. Я могу:<br>
+            <b>1.</b> Написать «Сделай статистику жалоб»<br>
+            <b>2.</b> Написать «На что жалуются чаще всего?»<br>
+            <b>3.</b> Написать «Напиши ответ на плохой отзыв».
+        </div>
+    </div>
+    <div style="padding:14px 16px; border-top:1px solid var(--line); display:flex; gap:10px;">
+        <input id="aiInput" class="field" placeholder="Задайте вопрос..." style="min-height:44px; padding:10px 14px; font-size:15px; flex: 1;" onkeydown="if(event.key==='Enter') sendAiMsg()">
+        <button class="btn pri" onclick="sendAiMsg()" style="min-height:44px; padding:0 18px;">Отпр.</button>
+    </div>
+</div>
+
+<div class="palette-wrapper">
+    <div id="paletteMenu" class="palette-menu">
+        <div class="color-dot dot-dark" data-title="Тёмная" onclick="setTheme('')"></div>
+        <div class="color-dot dot-light" data-title="Светлая" onclick="setTheme('light-theme')"></div>
+        <div class="color-dot dot-midnight" data-title="Полночная" onclick="setTheme('midnight-theme')"></div>
+        <div class="color-dot dot-ocean" data-title="Океан" onclick="setTheme('ocean-theme')"></div>
+        <div class="color-dot dot-forest" data-title="Лесная" onclick="setTheme('forest-theme')"></div>
+    </div>
+    <button class="palette-trigger" onclick="document.getElementById('paletteMenu').classList.toggle('open')">🎨</button>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="/static/app.js"></script>
+<script>
+  function logout() { fetch('/api/logout', {method: 'POST'}).then(() => { window.location.href = '/login'; }); }
+  async function checkMe() {
+    try {
+      const resp = await fetch('/api/me');
+      const j = await resp.json();
+      if (j.ok && j.is_admin) document.getElementById('adminLink').style.display = 'flex';
+    } catch (e) {}
+  }
+  window.addEventListener('DOMContentLoaded', checkMe);
+
+  function toggleAiChat() {
+    const box = document.getElementById('aiChatBox');
+    box.style.display = box.style.display === 'none' ? 'flex' : 'none';
+  }
+  async function sendAiMsg() {
+    const input = document.getElementById('aiInput');
+    const history = document.getElementById('aiChatHistory');
+    const msg = input.value.trim();
+    if (!msg) return;
+    const safeMsg = msg.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    history.innerHTML += `<div style="background:var(--accent); color:#fff; padding:12px 16px; border-radius:12px; border-bottom-right-radius:4px; align-self:flex-end; max-width:85%; line-height:1.5; word-break:break-word;">${safeMsg}</div>`;
+    input.value = '';
+    history.scrollTop = history.scrollHeight;
+    const loadingId = 'loading-' + Date.now();
+    history.innerHTML += `<div id="${loadingId}" style="color:var(--muted); align-self:flex-start; font-style:italic;">Анализирую отзывы...</div>`;
+    try {
+      const resp = await fetch('/api/ai/chat', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ prompt: msg })
+      });
+      const j = await resp.json();
+      document.getElementById(loadingId).remove();
+      if (j.ok) {
+        const formattedAnswer = j.answer.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+        history.innerHTML += `<div style="background:var(--surface2); padding:16px; border-radius:12px; border-bottom-left-radius:4px; align-self:flex-start; max-width:85%; line-height:1.6; word-break:break-word;">${formattedAnswer}</div>`;
+      } else {
+        history.innerHTML += `<div style="color:var(--danger); align-self:flex-start;">Ошибка: ${j.error}</div>`;
+      }
+    } catch (e) {
+      const el = document.getElementById(loadingId);
+      if (el) el.remove();
+      history.innerHTML += `<div style="color:var(--danger); align-self:flex-start;">Ошибка сети</div>`;
+    }
+    history.scrollTop = history.scrollHeight;
+  }
+</script>
+</body>
+</html>

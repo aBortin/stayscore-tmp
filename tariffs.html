@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru" data-auth="guest">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тарифы — StayScore</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%23c026d3'/><text x='50' y='50' dominant-baseline='central' text-anchor='middle' font-size='60' font-family='Arial' font-weight='bold' fill='white'>S</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  html[data-auth="guest"] .side { display: none; }
+  html[data-auth="user"] .guest-bar { display: none; }
+
+  .guest-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .guest-bar .logo { padding: 0; font-size: 26px; text-decoration: none; }
+  .guest-bar a.back { color: var(--muted); font-weight: 600; text-decoration: none; font-size: 15px; white-space: nowrap; }
+  .guest-bar a.back:hover { color: var(--text); }
+
+  .pricing-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 28px; }
+  .pricing-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 28px; display: flex; flex-direction: column; position: relative; }
+  .pricing-card.popular { border-color: var(--accent); box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 18%, transparent); }
+  .pop-badge { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; padding: 4px 14px; border-radius: 20px; text-transform: uppercase; letter-spacing: 1px; white-space: nowrap; }
+  .price { font-size: 42px; font-weight: 800; margin: 18px 0; color: var(--text); font-family: 'Manrope', sans-serif; white-space: nowrap; }
+  .price span { font-size: 16px; font-weight: 400; color: var(--muted); font-family: 'Inter', sans-serif; }
+  .features { list-style: none; margin: 20px 0; flex: 1; padding: 0; }
+  .features li { padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--soft); font-size: 15px; display: flex; gap: 10px; }
+  .features li::before { content: '✓'; color: var(--accent); font-weight: bold; }
+
+  @media (max-width: 1000px) {
+    .pricing-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 768px) {
+    .app { flex-direction: column; }
+    .side { width: 100% !important; height: auto !important; position: static !important; flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 12px; }
+    .side .plan { display: none; }
+    .main { padding: 14px !important; width: 100% !important; }
+    .pricing-card { padding: 20px; }
+    .price { font-size: 34px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo">Stay<i>Score</i></div>
+    <a class="nav" href="/">Отзывы</a>
+    <a class="nav" href="/changelog">История версий</a>
+    <a class="nav" href="/links">Мои ссылки</a>
+    <span class="nav on">Тариф</span>
+    <a class="nav" href="/admin" id="adminLink" style="display:none;">Админка</a>
+    <div class="plan" aria-label="Тариф">
+      <small>Текущий тариф</small>
+      <strong>Старт (Демо)</strong>
+      <div class="bar" style="width: 30%; background: var(--accent);"></div>
+      <small>1 отель</small>
+    </div>
+    <button class="nav" onclick="logout()">Выйти</button>
+  </aside>
+
+  <section class="main">
+    <header class="guest-bar">
+      <a class="logo" href="/login">Stay<i>Score</i></a>
+      <a class="back" href="/login">← Назад ко входу</a>
+    </header>
+
+    <div class="top" id="userTop" style="display:none;">
+      <a href="/" class="btn" style="text-decoration:none; border:none; background:transparent; padding-left:0; font-size:16px;">← Вернуться к отзывам</a>
+    </div>
+
+    <div>
+      <h1 style="font-size:32px; font-weight:800; letter-spacing:-0.8px;">Выберите тариф</h1>
+      <p style="color: var(--muted); font-size: 15px; margin-top: 8px;">Прозрачные цены для отелей любого размера. Отмена в любой момент.</p>
+    </div>
+
+    <div class="pricing-grid">
+      <div class="pricing-card">
+        <h3 style="margin:0; font-size: 22px; color: var(--text);">Старт</h3>
+        <div class="price">500 <span>₽ / мес</span></div>
+        <p style="color: var(--muted); font-size: 15px;">Для небольших отелей и гостевых домов.</p>
+        <ul class="features">
+          <li>1 объект размещения</li>
+          <li>Обновление данных раз в день</li>
+          <li>Все площадки</li>
+          <li>Экспорт в Excel и CSV</li>
+        </ul>
+        <button class="btn" onclick="connect()">Подключить</button>
+      </div>
+
+      <div class="pricing-card popular">
+        <div class="pop-badge">Популярный</div>
+        <h3 style="margin:0; font-size: 22px; color: var(--text);">Бизнес</h3>
+        <div class="price">1000 <span>₽ / мес</span></div>
+        <p style="color: var(--muted); font-size: 15px;">Для сетей отелей и активного мониторинга.</p>
+        <ul class="features">
+          <li>До 5 объектов размещения</li>
+          <li>Обновление 3 раза в день</li>
+          <li>Все площадки</li>
+          <li><b>Аналитика:</b> сравнение месяцев и площадок</li>
+          <li>Экспорт в Excel и CSV</li>
+        </ul>
+        <button class="btn pri" onclick="connect()">Подключить</button>
+      </div>
+
+      <div class="pricing-card">
+        <h3 style="margin:0; font-size: 22px; color: var(--text);">Профи</h3>
+        <div class="price">2000 <span>₽ / мес</span></div>
+        <p style="color: var(--muted); font-size: 15px;">Для крупных отелей и агентств.</p>
+        <ul class="features">
+          <li>Безлимитное количество объектов</li>
+          <li>Мгновенное обновление (в реальном времени)</li>
+          <li>Все площадки</li>
+          <li>Продвинутая аналитика</li>
+          <li>Приоритетная поддержка 24/7</li>
+          <li>Доступ к API</li>
+        </ul>
+        <button class="btn" onclick="connect()">Подключить</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="palette-wrapper">
+    <div id="paletteMenu" class="palette-menu">
+        <div class="color-dot dot-dark" data-title="Тёмная" onclick="setTheme('')"></div>
+        <div class="color-dot dot-light" data-title="Светлая" onclick="setTheme('light-theme')"></div>
+        <div class="color-dot dot-midnight" data-title="Полночная" onclick="setTheme('midnight-theme')"></div>
+        <div class="color-dot dot-ocean" data-title="Океан" onclick="setTheme('ocean-theme')"></div>
+        <div class="color-dot dot-forest" data-title="Лесная" onclick="setTheme('forest-theme')"></div>
+    </div>
+    <button class="palette-trigger" onclick="document.getElementById('paletteMenu').classList.toggle('open')">🎨</button>
+</div>
+
+<script>
+  function setTheme(themeName) { document.body.className = themeName; localStorage.setItem('theme', themeName); document.getElementById('paletteMenu').classList.remove('open'); }
+  function applyTheme() { document.body.className = localStorage.getItem('theme') || ''; }
+  applyTheme();
+
+  function logout() { fetch('/api/logout', {method: 'POST'}).then(() => { window.location.href = '/login'; }); }
+
+  function connect() {
+    window.location.href = document.documentElement.dataset.auth === 'user' ? '/paywall' : '/login';
+  }
+
+  async function checkMe() {
+    try {
+      const resp = await fetch('/api/me');
+      const j = await resp.json();
+      if (j.ok) {
+        document.documentElement.dataset.auth = 'user';
+        document.getElementById('userTop').style.display = '';
+        if (j.is_admin) document.getElementById('adminLink').style.display = 'flex';
+      }
+    } catch (e) {}
+  }
+  window.addEventListener('DOMContentLoaded', checkMe);
+</script>
+</body>
+</html>

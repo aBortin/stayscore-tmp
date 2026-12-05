@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>База отзывов — StayScore</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%23c026d3'/><text x='50' y='50' dominant-baseline='central' text-anchor='middle' font-size='60' font-family='Arial' font-weight='bold' fill='white'>S</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  .table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); margin-top: 20px; }
+  .data-table { width: 100%; border-collapse: collapse; min-width: 680px; }
+  .data-table th { text-align: left; padding: 12px 14px; border-bottom: 2px solid var(--line2); color: var(--muted); font-size: 12px; text-transform: uppercase; font-weight: 700; white-space: nowrap; }
+  .data-table td { padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 14px; vertical-align: top; }
+  .data-table tr:hover { background: var(--surface2); }
+  .plat-badge { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 4px 8px; color: #fff; white-space: nowrap; display: inline-block; }
+
+  .base-filters { display: grid; grid-template-columns: 1fr 1fr 220px; gap: 20px; margin-bottom: 20px; }
+  .base-hotels-list { max-height: 160px; overflow-y: auto; border: 1px solid var(--line2); border-radius: 12px; padding: 10px; background: var(--surface2); display: flex; flex-direction: column; gap: 8px; }
+  .base-hotels-list label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; font-weight: 500; }
+  .base-hotels-list input { width: 16px; height: 16px; accent-color: var(--accent); flex-shrink: 0; }
+
+  @media (max-width: 900px) {
+    .base-filters { grid-template-columns: 1fr; gap: 16px; }
+  }
+  @media (max-width: 768px) {
+    .app { flex-direction: column; }
+    .side { width: 100% !important; height: auto !important; position: static !important; flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 12px; }
+    .side .plan { display: none; }
+    .main { padding: 14px !important; width: 100% !important; }
+    .top { flex-wrap: wrap; gap: 10px; }
+    .top h1 { margin-left: 0 !important; font-size: 24px; }
+    .table-container { padding: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo">Stay<i>Score</i></div>
+    <a class="nav" href="/">Отзывы</a>
+    <a class="nav" href="/changelog">История версий</a>
+    <a class="nav" href="/links">Мои ссылки</a>
+    <a class="nav" href="/tariffs">Тариф</a>
+    <a class="nav" href="/admin" id="adminLink" style="display:none;">Админка</a>
+    <div class="plan" aria-label="Тариф">
+      <small>Тариф</small>
+      <strong>Старт</strong>
+      <div class="bar" style="width: 30%; background: var(--accent);"></div>
+      <small>1 отель</small>
+    </div>
+    <button class="nav" onclick="logout()">Выйти</button>
+  </aside>
+
+  <section class="main">
+    <div class="top">
+      <a href="/" class="btn" style="text-decoration:none; border:none; background:transparent; padding-left:0; font-size:15px;">← К сбору отзывов</a>
+      <h1 style="margin-left: 20px;">База отзывов</h1>
+    </div>
+
+    <div class="base-filters">
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <label class="lbl" style="margin:0;">Отель</label>
+          <div>
+            <button class="linkbtn" style="font-size:12px; padding:0;" onclick="selectAllBaseHotels(true)">все</button>
+            <button class="linkbtn" style="font-size:12px; padding:0;" onclick="selectAllBaseHotels(false)">сброс</button>
+          </div>
+        </div>
+        <div id="baseHotelList" class="base-hotels-list"></div>
+      </div>
+      <div>
+        <label class="lbl">Площадки</label>
+        <div class="chips" id="basePlatforms" style="gap: 6px; flex-wrap: wrap;"></div>
+      </div>
+      <div>
+        <label class="lbl">Сортировка</label>
+        <select class="field" id="baseSortOrder" onchange="applyBaseFilters()" style="width: 100%;">
+          <option value="date_desc">Сначала новые</option>
+          <option value="date_asc">Сначала старые</option>
+          <option value="rating_desc">Сначала высокий рейтинг</option>
+          <option value="rating_asc">Сначала низкий рейтинг</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="table-container">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Площадка</th>
+            <th>Отель</th>
+            <th>Автор</th>
+            <th>Оценка</th>
+            <th>Дата</th>
+            <th>Текст</th>
+            <th>Ответ</th>
+          </tr>
+        </thead>
+        <tbody id="dbTableBody">
+          <tr><td colspan="7" class="empty">Загрузка данных...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div class="palette-wrapper">
+    <div id="paletteMenu" class="palette-menu">
+        <div class="color-dot dot-dark" data-title="Тёмная" onclick="setTheme('')"></div>
+        <div class="color-dot dot-light" data-title="Светлая" onclick="setTheme('light-theme')"></div>
+        <div class="color-dot dot-midnight" data-title="Полночная" onclick="setTheme('midnight-theme')"></div>
+        <div class="color-dot dot-ocean" data-title="Океан" onclick="setTheme('ocean-theme')"></div>
+        <div class="color-dot dot-forest" data-title="Лесная" onclick="setTheme('forest-theme')"></div>
+    </div>
+    <button class="palette-trigger" onclick="document.getElementById('paletteMenu').classList.toggle('open')">🎨</button>
+</div>
+
+<script>
+  const PLATFORMS = {
+    yandex:   {name: 'Яндекс', color: '#fc3f1d'},
+    ostrovok: {name: 'Островок', color: '#0064ff'},
+    '2gis':   {name: '2ГИС', color: '#108e37'},
+    sutochno: {name: 'Суточно', color: '#ff6b00'},
+    tripcom:  {name: 'Trip.com', color: '#003580'}
+  };
+
+  let ALL_REVIEWS = [];
+  let selectedBaseHotels = new Set();
+  let selectedBasePlatforms = new Set(['yandex', 'ostrovok', '2gis', 'sutochno', 'tripcom']);
+
+  function setTheme(themeName) { document.body.className = themeName; localStorage.setItem('theme', themeName); document.getElementById('paletteMenu').classList.remove('open'); }
+  function applyTheme() { document.body.className = localStorage.getItem('theme') || ''; }
+  applyTheme();
+
+  function logout() { fetch('/api/logout', {method: 'POST'}).then(() => { window.location.href = '/login'; }); }
+
+  async function checkMe() {
+    try {
+      const resp = await fetch('/api/me');
+      const j = await resp.json();
+      if (j.ok && j.is_admin) document.getElementById('adminLink').style.display = 'flex';
+    } catch (e) {}
+  }
+  window.addEventListener('DOMContentLoaded', checkMe);
+
+  async function loadDb() {
+    const tbody = document.getElementById('dbTableBody');
+    try {
+      const resp = await fetch('/all_db');
+      if (!resp.ok) throw new Error(`HTTP ошибка: ${resp.status}`);
+      ALL_REVIEWS = await resp.json();
+
+      if (!ALL_REVIEWS || ALL_REVIEWS.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty">База пуста</td></tr>';
+        return;
+      }
+
+      const hotels = [...new Set(ALL_REVIEWS.map(r => r.hotel))].sort();
+      const hList = document.getElementById('baseHotelList');
+      hList.innerHTML = hotels.map(h => `
+        <label>
+          <input type="checkbox" value="${h}" checked onchange="toggleBaseHotel('${h}', this.checked)">
+          <span>${h}</span>
+        </label>
+      `).join('');
+
+      hotels.forEach(h => selectedBaseHotels.add(h));
+
+      const pList = document.getElementById('basePlatforms');
+      pList.innerHTML = Object.keys(PLATFORMS).map(id => {
+        const isOn = selectedBasePlatforms.has(id) ? 'on' : '';
+        return `<button class="chip ${isOn}" data-id="${id}" onclick="toggleBasePlatform('${id}', this)">${PLATFORMS[id].name}</button>`;
+      }).join('');
+
+      applyBaseFilters();
+    } catch(e) {
+      console.error("Ошибка загрузки базы:", e);
+      tbody.innerHTML = `<tr><td colspan="7" class="empty" style="color:var(--danger)">Ошибка загрузки: ${e.message}</td></tr>`;
+    }
+  }
+
+  function toggleBaseHotel(name, isChecked) {
+    if (isChecked) selectedBaseHotels.add(name);
+    else selectedBaseHotels.delete(name);
+    applyBaseFilters();
+  }
+
+  function selectAllBaseHotels(isSelect) {
+    const cbs = document.querySelectorAll('#baseHotelList input');
+    selectedBaseHotels.clear();
+    cbs.forEach(cb => {
+      cb.checked = isSelect;
+      if (isSelect) selectedBaseHotels.add(cb.value);
+    });
+    applyBaseFilters();
+  }
+
+  function toggleBasePlatform(id, btn) {
+    if (selectedBasePlatforms.has(id)) {
+      selectedBasePlatforms.delete(id);
+      btn.classList.remove('on');
+    } else {
+      selectedBasePlatforms.add(id);
+      btn.classList.add('on');
+    }
+    applyBaseFilters();
+  }
+
+  function applyBaseFilters() {
+    const sortOrder = document.getElementById('baseSortOrder').value;
+    const tbody = document.getElementById('dbTableBody');
+
+    if (selectedBaseHotels.size === 0 || selectedBasePlatforms.size === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty">Выберите хотя бы один отель и площадку</td></tr>';
+      return;
+    }
+
+    let filtered = ALL_REVIEWS.filter(r => selectedBaseHotels.has(r.hotel) && selectedBasePlatforms.has(r.platform));
+
+    filtered.sort((a, b) => {
+      let valA, valB;
+      if (sortOrder.startsWith('date')) {
+        valA = a.dateText || ''; valB = b.dateText || '';
+      } else {
+        let rA = parseFloat(a.rating) || 0; if (a.platform !== 'yandex' && a.platform !== '2gis') rA /= 2;
+        let rB = parseFloat(b.rating) || 0; if (b.platform !== 'yandex' && b.platform !== '2gis') rB /= 2;
+        valA = rA; valB = rB;
+      }
+
+      if (valA < valB) return sortOrder.endsWith('asc') ? -1 : 1;
+      if (valA > valB) return sortOrder.endsWith('asc') ? 1 : -1;
+      return 0;
+    });
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="empty">Нет отзывов по выбранным фильтрам</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(r => {
+      const pf = PLATFORMS[r.platform] || {name: r.platform, color: '#888'};
+      let score = parseFloat(r.rating) || 0;
+      if (r.platform !== 'yandex' && r.platform !== '2gis') score = score / 2;
+
+      return `<tr>
+        <td><span class="plat-badge" style="background:${pf.color}">${pf.name}</span></td>
+        <td style="font-weight:600;">${r.hotel}</td>
+        <td>${r.name || 'Гость'}</td>
+        <td style="font-weight:700; color:${score > 3.5 ? '#4ade80' : (score > 2 ? '#facc15' : '#f87171')}">${score ? score.toFixed(1) : '—'}</td>
+        <td style="white-space:nowrap;">${r.dateText || ''}</td>
+        <td style="max-width:360px; color:var(--soft); line-height:1.5;">${r.text ? r.text.substring(0, 200) + (r.text.length > 200 ? '...' : '') : ''}</td>
+        <td style="max-width:260px; color:var(--muted); font-size:13px;">${r.answer ? r.answer.substring(0, 100) + (r.answer.length > 100 ? '...' : '') : '—'}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  window.onload = loadDb;
+</script>
+</body>
+</html>

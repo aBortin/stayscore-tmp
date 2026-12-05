@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мои ссылки — StayScore</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%23c026d3'/><text x='50' y='50' dominant-baseline='central' text-anchor='middle' font-size='60' font-family='Arial' font-weight='bold' fill='white'>S</text></svg>">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { max-width: 100%; overflow-x: hidden; }
+  .links-container { display: flex; flex-direction: column; flex: 1; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .links-toolbar { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--surface2); }
+  .links-list { flex: 1; overflow-y: auto; padding: 0 18px; }
+  .link-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .link-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .link-info > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .link-name { word-break: break-word; }
+  .link-platforms { font-size: 13px; color: var(--muted); }
+  .link-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+  @media (max-width: 768px) {
+    .app { flex-direction: column; }
+    .side { width: 100% !important; height: auto !important; position: static !important; flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 12px; }
+    .side .plan { display: none; }
+    .main { padding: 14px !important; width: 100% !important; }
+    .top { flex-wrap: wrap; gap: 10px; }
+    .top h1 { margin-left: 0 !important; font-size: 24px; }
+    .links-toolbar > div[style*="flex:1"] { display: none; }
+    .links-toolbar .btn { width: 100%; justify-content: center; }
+    .link-row { flex-direction: column; align-items: flex-start; }
+    .link-actions { width: 100%; }
+    .link-actions .btn { flex: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo">Stay<i>Score</i></div>
+    <a class="nav" href="/">Отзывы</a>
+    <a class="nav" href="/changelog">История версий</a>
+    <span class="nav on">Мои ссылки</span>
+    <a class="nav" href="/tariffs">Тариф</a>
+    <a class="nav" href="/admin" id="adminLink" style="display:none;">Админка</a>
+    <div class="plan" aria-label="Тариф">
+      <small>Тариф</small>
+      <strong>Старт (Демо)</strong>
+      <div class="bar" style="width: 30%; background: var(--accent);"></div>
+      <small>1 отель</small>
+    </div>
+    <button class="nav" onclick="logout()">Выйти</button>
+  </aside>
+
+  <section class="main">
+    <div class="top">
+      <a href="/" class="btn" style="text-decoration:none; border:none; background:transparent; padding-left:0; font-size:15px;">← Вернуться к отзывам</a>
+      <h1 style="margin-left: 20px;">Управление отелями</h1>
+    </div>
+
+    <div class="links-container">
+      <div class="links-toolbar">
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; color:var(--text);">
+          <input type="checkbox" id="selectAllLinks" onchange="toggleAll(this.checked)" style="width:18px; height:18px; accent-color:var(--accent);">
+          Выбрать все
+        </label>
+        <span id="selectedCount" style="color:var(--muted); font-size:14px;">Выбрано: 0</span>
+        <div style="flex:1;"></div>
+        <button class="btn dng" id="deleteSelectedBtn" onclick="deleteSelected()" style="display:none;">Удалить выбранные</button>
+        <button class="btn pri" onclick="openAdd()">+ Добавить новый отель</button>
+      </div>
+      <div class="links-list" id="linksList">
+        <div class="empty">Загрузка...</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="overlay" id="addOverlay" onclick="if(event.target===this)closeAdd()">
+  <div class="dialog" role="dialog" style="max-width: 95vw; width: 520px;">
+    <h2 id="addTitle">Добавить свой отель</h2>
+    <p class="hint">Название и хотя бы одна ссылка.</p>
+    <input type="hidden" id="a_original_name" value="">
+    <label>Название отеля *</label>
+    <input class="field" id="a_name" placeholder="Например, Апартаменты Брискорн">
+    <label>Яндекс Карты</label>
+    <input class="field" id="a_yandex" placeholder="https://yandex.ru/maps/org/…">
+    <label>2ГИС (ссылка или ID)</label>
+    <input class="field" id="a_gis" placeholder="https://2gis.ru/…/firm/70000001012345678">
+    <label>Островок</label>
+    <input class="field" id="a_ostrovok" placeholder="https://ostrovok.ru/hotel/…">
+    <label>Суточно</label>
+    <input class="field" id="a_sutochno" placeholder="https://sutochno.ru/…">
+    <label>Trip.com</label>
+    <input class="field" id="a_trip" placeholder="https://ru.trip.com/hotels/…">
+    <div class="err" id="addErr"></div>
+    <div class="btns">
+      <button class="btn" onclick="closeAdd()">Отмена</button>
+      <button class="btn pri" id="addSubmit" onclick="saveHotel()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="confirmOverlay" style="z-index: 200;">
+  <div class="dialog" style="max-width: 92vw; width: 400px; text-align: center;">
+    <h2 style="margin-bottom: 10px;">Подтверждение</h2>
+    <p id="confirmText" style="color: var(--muted); margin-bottom: 20px;"></p>
+    <div class="btns" style="justify-content: center;">
+      <button class="btn" onclick="closeConfirm()">Отмена</button>
+      <button class="btn pri" id="confirmYesBtn">ОК</button>
+    </div>
+  </div>
+</div>
+
+<div class="palette-wrapper">
+    <div id="paletteMenu" class="palette-menu">
+        <div class="color-dot dot-dark" data-title="Тёмная" onclick="setTheme('')"></div>
+        <div class="color-dot dot-light" data-title="Светлая" onclick="setTheme('light-theme')"></div>
+        <div class="color-dot dot-midnight" data-title="Полночная" onclick="setTheme('midnight-theme')"></div>
+        <div class="color-dot dot-ocean" data-title="Океан" onclick="setTheme('ocean-theme')"></div>
+        <div class="color-dot dot-forest" data-title="Лесная" onclick="setTheme('forest-theme')"></div>
+    </div>
+    <button class="palette-trigger" onclick="document.getElementById('paletteMenu').classList.toggle('open')">🎨</button>
+</div>
+
+<script>
+  function logout() { fetch('/api/logout', {method: 'POST'}).then(() => { window.location.href = '/login'; }); }
+  function setTheme(themeName) { document.body.className = themeName; localStorage.setItem('theme', themeName); document.getElementById('paletteMenu').classList.remove('open'); }
+  function applyTheme() { document.body.className = localStorage.getItem('theme') || ''; }
+  applyTheme();
+
+  async function checkMe() {
+    try {
+      const resp = await fetch('/api/me');
+      const j = await resp.json();
+      if (j.ok && j.is_admin) document.getElementById('adminLink').style.display = 'flex';
+    } catch (e) {}
+  }
+  window.addEventListener('DOMContentLoaded', checkMe);
+
+  let HOTELS = [];
+  let selectedLinks = new Set();
+
+  async function loadHotels() {
+    try {
+      HOTELS = await (await fetch('/hotels')).json();
+      renderLinks();
+    } catch(e) {
+      document.getElementById('linksList').innerHTML = '<div class="empty">Ошибка загрузки</div>';
+    }
+  }
+
+  function renderLinks() {
+    const list = document.getElementById('linksList');
+    if (!HOTELS.length) {
+      list.innerHTML = '<div class="empty">Пока нет добавленных отелей</div>';
+      return;
+    }
+
+    list.innerHTML = HOTELS.map((h, i) => {
+      const platforms = [
+        h.yandex ? 'Яндекс' : '', h.gis_id ? '2ГИС' : '',
+        h.ostrovok ? 'Островок' : '', h.sutochno ? 'Суточно' : '', h.trip ? 'Trip' : ''
+      ].filter(Boolean).join(', ');
+
+      return `
+        <div class="link-row">
+          <div class="link-info">
+            <input type="checkbox" onchange="toggleLink('${h.name}', this.checked)" ${selectedLinks.has(h.name) ? 'checked' : ''} style="width:20px; height:20px; accent-color:var(--accent); cursor:pointer; flex-shrink:0;">
+            <div>
+              <strong class="link-name">${h.name}</strong>
+              <span class="link-platforms">Площадки: ${platforms || 'нет'}</span>
+            </div>
+          </div>
+          <div class="link-actions">
+            <button class="btn sm" onclick="editHotel(${i})">Ред.</button>
+            <button class="btn sm dng" onclick="deleteSingle('${h.name}')">Удалить</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+    updateToolbar();
+  }
+
+  function toggleLink(name, isChecked) {
+    if (isChecked) selectedLinks.add(name); else selectedLinks.delete(name);
+    updateToolbar();
+  }
+
+  function toggleAll(isChecked) {
+    if (isChecked) HOTELS.forEach(h => selectedLinks.add(h.name));
+    else selectedLinks.clear();
+    renderLinks();
+  }
+
+  function updateToolbar() {
+    const btn = document.getElementById('deleteSelectedBtn');
+    const text = document.getElementById('selectedCount');
+    const allCb = document.getElementById('selectAllLinks');
+
+    if (selectedLinks.size > 0) {
+      btn.style.display = 'block';
+      btn.textContent = `Удалить выбранные (${selectedLinks.size})`;
+      text.textContent = `Выбрано: ${selectedLinks.size}`;
+    } else {
+      btn.style.display = 'none';
+      text.textContent = `Выбрано: 0`;
+    }
+
+    allCb.checked = (selectedLinks.size === HOTELS.length && HOTELS.length > 0);
+  }
+
+  function openAdd(isEdit = false, idx = -1) {
+    ['a_name', 'a_yandex', 'a_gis', 'a_ostrovok', 'a_sutochno', 'a_trip'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('addErr').textContent = '';
+
+    if (isEdit && idx >= 0) {
+      const h = HOTELS[idx];
+      document.getElementById('addTitle').textContent = 'Редактировать отель';
+      document.getElementById('a_original_name').value = h.name;
+      document.getElementById('a_name').value = h.name || '';
+      document.getElementById('a_yandex').value = h.yandex || '';
+      document.getElementById('a_gis').value = h.gis_id || '';
+      document.getElementById('a_ostrovok').value = h.ostrovok || '';
+      document.getElementById('a_sutochno').value = h.sutochno || '';
+      document.getElementById('a_trip').value = h.trip || '';
+    } else {
+      document.getElementById('addTitle').textContent = 'Добавить свой отель';
+      document.getElementById('a_original_name').value = '';
+    }
+
+    document.getElementById('addOverlay').classList.add('open');
+  }
+
+  function closeAdd() { document.getElementById('addOverlay').classList.remove('open'); }
+
+  async function saveHotel() {
+    const body = {
+      name: document.getElementById('a_name').value.trim(),
+      original_name: document.getElementById('a_original_name').value.trim(),
+      yandex: document.getElementById('a_yandex').value.trim(),
+      gis_id: document.getElementById('a_gis').value.trim(),
+      ostrovok: document.getElementById('a_ostrovok').value.trim(),
+      sutochno: document.getElementById('a_sutochno').value.trim(),
+      trip: document.getElementById('a_trip').value.trim()
+    };
+
+    const btn = document.getElementById('addSubmit');
+    btn.disabled = true;
+    document.getElementById('addErr').textContent = '';
+
+    try {
+      const resp = await fetch('/hotels/add', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+      });
+      const j = await resp.json();
+      if (!j.ok) {
+        document.getElementById('addErr').textContent = j.error || 'Ошибка';
+        return;
+      }
+      closeAdd();
+      loadHotels();
+    } catch(e) {
+      document.getElementById('addErr').textContent = 'Ошибка сети';
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function editHotel(idx) { openAdd(true, idx); }
+
+  function deleteSingle(name) {
+    showConfirm('Удалить отель «' + name + '»?', () => performDelete([name]));
+  }
+
+  function deleteSelected() {
+    const names = Array.from(selectedLinks);
+    showConfirm('Удалить ' + names.length + ' отел(ей)?', () => performDelete(names));
+  }
+
+  async function performDelete(names) {
+    try {
+      const resp = await fetch('/hotels/delete', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({names})
+      });
+      const j = await resp.json();
+      if (j.ok) {
+        selectedLinks.clear();
+        loadHotels();
+      } else {
+        alert(j.error);
+      }
+    } catch(e) { alert('Ошибка сети'); }
+  }
+
+  function showConfirm(text, onYes) {
+    document.getElementById('confirmText').textContent = text;
+    document.getElementById('confirmOverlay').classList.add('open');
+    document.getElementById('confirmYesBtn').onclick = () => {
+      document.getElementById('confirmOverlay').classList.remove('open');
+      onYes();
+    };
+  }
+  function closeConfirm() { document.getElementById('confirmOverlay').classList.remove('open'); }
+
+  window.onload = loadHotels;
+</script>
+</body>
+</html>
