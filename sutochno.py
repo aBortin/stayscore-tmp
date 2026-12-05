@@ -1,7 +1,4 @@
-python3 -c "import base64; b64 = '''IwlwcmludCgiaHR0cHM6Ly9zcGIuc3V0b2Nobi5ydS9ob3RlbHMvODY5NzMiKQ=='''; print('ready')" && cat << 'EOF' > /tmp/write_sut.py
-import pathlib
-
-SRC = r'''# parsers/sutochno.py
+# parsers/sutochno.py
 import asyncio
 import re
 from datetime import date
@@ -300,9 +297,3 @@ class SutochnoParser(BaseParser):
                     pass
 
         return reviews
-'''
-
-pathlib.Path('/opt/stayscore/parsers/sutochno.py').write_text(SRC, encoding='utf-8')
-print('WRITTEN /opt/stayscore/parsers/sutochno.py')
-EOF
-/opt/stayscore/venv/bin/python /tmp/write_sut.py
