@@ -1,4 +1,7 @@
-# parsers/sutochno.py
+python3 -c "import base64; b64 = '''IwlwcmludCgiaHR0cHM6Ly9zcGIuc3V0b2Nobi5ydS9ob3RlbHMvODY5NzMiKQ=='''; print('ready')" && cat << 'EOF' > /tmp/write_sut.py
+import pathlib
+
+SRC = r'''# parsers/sutochno.py
 import asyncio
 import re
 from datetime import date
@@ -13,28 +16,22 @@ MONTHS_RU = {
     'мая': 5, 'июня': 6, 'июля': 7, 'августа': 8,
     'сентября': 9, 'октября': 10, 'ноября': 11, 'декабря': 12
 }
-
 DATE_FULL_RE = re.compile(r'(\d{1,2})\s+([а-яА-ЯёЁ]+)\s+(\d{4})')
 
 
 def normalize_ws(text: str) -> str:
-    if not text:
-        return ""
-    return re.sub(r'\s+', ' ', text.replace('\xa0', ' ')).strip()
+    return re.sub(r'\s+', ' ', (text or '').replace('\xa0', ' ')).strip()
 
 
 def parse_review_date(raw_date: str) -> Optional[date]:
-    cleaned = normalize_ws(raw_date).lower()
-    m = DATE_FULL_RE.search(cleaned)
+    m = DATE_FULL_RE.search(normalize_ws(raw_date).lower())
     if not m:
         return None
-    day = int(m.group(1))
     month = MONTHS_RU.get(m.group(2))
-    year = int(m.group(3))
     if not month:
         return None
     try:
-        return date(year, month, day)
+        return date(int(m.group(3)), month, int(m.group(1)))
     except ValueError:
         return None
 
@@ -42,8 +39,9 @@ def parse_review_date(raw_date: str) -> Optional[date]:
 def clean_text(text: str) -> str:
     cleaned = normalize_ws(text)
     if not cleaned:
-        return ""
+        return ''
     cleaned = re.sub(r'(Средняя оценка пользователя|Оценка пользователя)\s*:?\s*\d*[.,]?\d*', '', cleaned, flags=re.I)
+    cleaned = re.sub(r'1\s+отзыв\s+о\s+проживании\s+со\s+средней\s+оценкой.*', '', cleaned, flags=re.I)
     cleaned = re.sub(r'Показать ещё\.{0,3}|Показать еще\.{0,3}', '', cleaned, flags=re.I)
     return normalize_ws(cleaned)
 
@@ -62,7 +60,6 @@ class SutochnoParser(BaseParser):
             await page.goto(url, wait_until="domcontentloaded", timeout=45000)
             await asyncio.sleep(2)
 
-            # Закрываем баннер куки, чтобы не перекрывал кнопку "Показать ещё"
             for cookie_sel in ['button:has-text("Хорошо")', 'button:has-text("Принять")']:
                 try:
                     cbtn = page.locator(cookie_sel).first
@@ -73,10 +70,10 @@ class SutochnoParser(BaseParser):
                     pass
 
             comments = page.locator('#object-comments').first
-            for _ in range(6):
+            for _ in range(8):
                 if await comments.is_visible(timeout=1000):
                     break
-                await page.mouse.wheel(0, 1200)
+                await page.mouse.wheel(0, 1400)
                 await asyncio.sleep(0.8)
 
             if not await comments.is_visible(timeout=6000):
@@ -86,7 +83,6 @@ class SutochnoParser(BaseParser):
             await comments.scroll_into_view_if_needed()
             await asyncio.sleep(1)
 
-            # Сортировка: Сначала новые
             sorted_newest = False
             try:
                 if await page.locator('#sort-comments').count() > 0:
@@ -109,33 +105,31 @@ class SutochnoParser(BaseParser):
             except Exception as e:
                 log(f"   ⚠️ Сортировка не применена: {e}")
 
-            card_sel = 'div.jsn-comments-list > div.media-comment'
+            card_sel = 'div.comment-wrapper.jsn-comments-list > div.media.media-comment[data-message-id]'
 
-            # Кликаем "Показать ещё -5 отзывов" / "Показать ещё ..."
-            for _ in range(30):
+            for _ in range(40):
                 count_before = await page.locator(card_sel).count()
                 if count_before == 0:
                     break
 
                 if sorted_newest:
-                    last_card_text = await page.locator(card_sel).nth(count_before - 1).inner_text()
-                    last_dt = parse_review_date(last_card_text)
+                    last_txt = await page.locator(card_sel).nth(count_before - 1).inner_text()
+                    last_dt = parse_review_date(last_txt)
                     if last_dt and last_dt < dfrom:
                         log(f"   🛑 Дошли до отзывов старше {dfrom} (всего карточек: {count_before})")
                         break
 
                 clicked = False
                 for btn_sel in [
-                    '#object-comments button:has-text("Показать ещё")',
-                    '#object-comments button:has-text("Показать еще")',
                     'button.jsn-show-more-comments',
-                    'a.jsn-show-more-comments',
-                    'div.comments-more button'
+                    '#object-comments button:has-text("Показать ещё")',
+                    '#object-comments button:has-text("Показать еще")'
                 ]:
                     btn = page.locator(btn_sel).first
                     try:
                         if await btn.is_visible(timeout=1000):
                             await btn.scroll_into_view_if_needed()
+                            await asyncio.sleep(0.3)
                             try:
                                 await btn.click(timeout=3000)
                             except Exception:
@@ -152,36 +146,63 @@ class SutochnoParser(BaseParser):
                 try:
                     await page.wait_for_function(
                         f"document.querySelectorAll('{card_sel}').length > {count_before}",
-                        timeout=7000
+                        timeout=8000
                     )
+                    await asyncio.sleep(0.5)
                 except Exception:
-                    after = await page.locator(card_sel).count()
-                    log(f"   🛑 Больше отзывов нет (всего карточек: {after})")
                     break
 
+            try:
+                await page.evaluate("""() => {
+                    document.querySelectorAll('.jsn-comments-list .show-more-str').forEach(el => {
+                        try { el.click(); } catch (e) {}
+                    });
+                }""")
+                await asyncio.sleep(0.4)
+            except Exception:
+                pass
+
             cards = await page.locator(card_sel).all()
-            seen_dates: List[str] = []
+            seen_ids = set()
+            seen_dates = []
 
             for card in cards:
                 item = await card.evaluate("""(el) => {
                     const norm = (s) => (s || '').replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim();
+                    const msgId = el.getAttribute('data-message-id') || '';
+                    const replyBox = el.querySelector(':scope > .media-body > .media.media-comment > .media-body, .media.media-comment .media-body');
 
-                    // Берём только листовые текстовые узлы карточки (без вложенного блока ответа хозяина)
+                    let answerText = '';
+                    if (replyBox) {
+                        const rw = document.createTreeWalker(replyBox, NodeFilter.SHOW_TEXT, null);
+                        const rParts = [];
+                        let rn;
+                        while ((rn = rw.nextNode())) {
+                            const p = rn.parentElement;
+                            if (!p || p.closest('.rating-dialog, .js-rating-dialog')) continue;
+                            const t = norm(rn.nodeValue);
+                            if (!t || /хозяин жилья/i.test(t) || /^Показать ещ[ёе]/i.test(t)) continue;
+                            if (/1\\s+отзыв\\s+о\\s+проживании/i.test(t)) continue;
+                            if (!rParts.includes(t)) rParts.push(t);
+                        }
+                        if (rParts.length > 1 && rParts[0].length < 60 && !/Уважаем/i.test(rParts[0])) {
+                            rParts.shift();
+                        }
+                        answerText = rParts.join(' ');
+                    }
+
+                    const replyContainer = replyBox ? replyBox.closest('.media.media-comment') : null;
                     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
                     const rawNodes = [];
                     let node;
                     while ((node = walker.nextNode())) {
                         const parent = node.parentElement;
                         if (!parent) continue;
-                        if (parent.closest('.comment-answer, .owner-answer')) continue;
+                        if (parent.closest('.rating-dialog, .js-rating-dialog, .comment-answer, .owner-answer')) continue;
+                        if (replyContainer && replyContainer.contains(parent)) continue;
                         const t = norm(node.nodeValue);
                         if (t && t !== '-' && t !== '★') rawNodes.push(t);
                     }
-
-                    // Если есть блок ответа хозяина внутри карточки, отрезаем всё начиная с "хозяин жилья"
-                    const ownerIdx = rawNodes.findIndex(t => /хозяин жилья/i.test(t));
-                    const answerNodes = ownerIdx >= 0 ? rawNodes.slice(ownerIdx + 1) : [];
-                    const mainNodes = ownerIdx >= 0 ? rawNodes.slice(0, ownerIdx) : rawNodes;
 
                     let author = 'Гость';
                     let rating = 0.0;
@@ -189,10 +210,9 @@ class SutochnoParser(BaseParser):
                     let stayDate = '';
                     const bodyParts = [];
 
-                    for (let i = 0; i < mainNodes.length; i++) {
-                        const t = mainNodes[i];
-
-                        if (/Пользователь предпочёл скрыть свои данные/i.test(t)) {
+                    for (let i = 0; i < rawNodes.length; i++) {
+                        const t = rawNodes[i];
+                        if (/Пользователь предпоч[её]л скрыть свои данные/i.test(t)) {
                             author = 'Гость (скрыто)';
                             continue;
                         }
@@ -211,30 +231,20 @@ class SutochnoParser(BaseParser):
                         if (/^Средняя оценка пользователя/i.test(t) || /^Показать ещ[ёе]/i.test(t)) {
                             continue;
                         }
-                        // Тип номера (обычно в конце перед ответом хозяина)
                         if (/^(Двухместный|Трёхместный|Трехместный|Одноместный|Семейный|Люкс|Апартаменты|Номер)/i.test(t) && t.length < 70) {
                             continue;
                         }
-                        // Имя автора идёт самым первым в карточке
                         if (i === 0 && author === 'Гость' && t.length < 40 && !/\\d/.test(t)) {
                             author = t;
                             continue;
                         }
-                        // Если перед "хозяин жилья" шло название отеля — не включаем его в текст отзыва
-                        if (ownerIdx >= 0 && i === ownerIdx - 1) {
-                            continue;
-                        }
-
                         if (t.length > 1) {
                             bodyParts.push(t);
                         }
                     }
 
-                    const answerText = answerNodes
-                        .filter(t => !/^Показать ещ[ёе]/i.test(t))
-                        .join(' ');
-
                     return {
+                        msgId,
                         author,
                         rating,
                         reviewDate,
@@ -244,10 +254,15 @@ class SutochnoParser(BaseParser):
                     };
                 }""")
 
+                msg_id = item.get('msgId') or ''
+                if msg_id:
+                    if msg_id in seen_ids:
+                        continue
+                    seen_ids.add(msg_id)
+
                 parsed_dt = parse_review_date(item.get('reviewDate', ''))
                 if parsed_dt:
                     seen_dates.append(parsed_dt.isoformat())
-
                 if not parsed_dt or parsed_dt < dfrom or parsed_dt > dto:
                     continue
 
@@ -284,6 +299,10 @@ class SutochnoParser(BaseParser):
                 except Exception:
                     pass
 
-        return reviewsp: Connection closed
+        return reviews
+'''
 
-
+pathlib.Path('/opt/stayscore/parsers/sutochno.py').write_text(SRC, encoding='utf-8')
+print('WRITTEN /opt/stayscore/parsers/sutochno.py')
+EOF
+/opt/stayscore/venv/bin/python /tmp/write_sut.py
